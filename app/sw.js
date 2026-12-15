@@ -1,4 +1,4 @@
-const VERSION = "0a511cc2ca";
+const VERSION = "23f2ca9d9c";
 const CACHE = `gym-log-${VERSION}`;
 const FILES = [
   "./",
@@ -18,7 +18,7 @@ const FILES = [
 ];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(FILES)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(FILES.map((f) => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (event) => {

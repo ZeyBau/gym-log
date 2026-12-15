@@ -13,7 +13,23 @@ const dayFormat = { weekday: "short", day: "numeric", month: "short" };
 
 const db = await openDb();
 navigator.storage?.persist?.();
-if ("serviceWorker" in navigator && location.hostname !== "127.0.0.1") navigator.serviceWorker.register("sw.js");
+let updateReady = false;
+if ("serviceWorker" in navigator && location.hostname !== "127.0.0.1") {
+  let hadController = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadController) {
+      hadController = true;
+      return;
+    }
+    updateReady = true;
+    if (!document.getElementById("view-home").hidden) location.reload();
+  });
+  navigator.serviceWorker.register("sw.js").then((registration) => {
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") registration.update().catch(() => {});
+    });
+  });
+}
 await seedPlans(db);
 
 let session = null;
@@ -54,6 +70,7 @@ function ask(title, text, choices) {
 }
 
 async function goHome() {
+  if (updateReady) return location.reload();
   $("today").textContent = new Date().toLocaleDateString("en-GB", dayFormat);
   const last = await lastFinishedDate(db);
   const days = last ? daysBetween(last, localDate()) : null;
