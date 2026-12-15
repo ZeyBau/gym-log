@@ -23,6 +23,14 @@
         <p class="since" id="since"></p>
       </div>
       <button class="primary" id="start">Start session</button>
+      <div class="backup-box">
+        <p class="backup-status" id="backup-status"></p>
+        <div class="sheet-buttons">
+          <button class="secondary" id="backup-save">Save backup</button>
+          <button class="secondary" id="backup-restore">Restore</button>
+        </div>
+        <input type="file" id="restore-file" accept="application/json,.json" hidden>
+      </div>
     </section>
 
     <section id="view-days" class="view" hidden>

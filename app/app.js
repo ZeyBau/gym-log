@@ -4,6 +4,7 @@ import { seedPlans, planView, findOrCreateExercise } from "../src/plans.js";
 import {
   activeSession, startSession, addToSession, pickSlot, finishSession, sessionItems, lastFinishedDate, daysBetween,
 } from "../src/session.js";
+import { exportData, parseBackup, restoreData, summary, backupFileName } from "../src/backup.js";
 import { monthGrid, shiftMonth, trainingDays, dayDetail, monthStats } from "../src/calendar.js";
 
 const $ = (id) => document.getElementById(id);
@@ -58,7 +59,83 @@ async function goHome() {
   const days = last ? daysBetween(last, localDate()) : null;
   $("since").textContent =
     days === null ? "No sessions yet." : days === 0 ? "You trained today." : days === 1 ? "Last session: yesterday." : `Last session: ${days} days ago.`;
+  showBackupStatus();
   show("home");
+  await prepareBackup();
+}
+
+let preparedBackup = null;
+
+async function prepareBackup() {
+  const name = backupFileName();
+  const text = JSON.stringify(await exportData(db), null, 1);
+  preparedBackup = new File([text], name, { type: "application/json" });
+}
+
+function download(file) {
+  const link = el("a");
+  link.href = URL.createObjectURL(file);
+  link.download = file.name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+}
+
+function showBackupStatus() {
+  const last = localStorage.getItem("lastBackupDate");
+  const days = last ? daysBetween(last, localDate()) : null;
+  const status = $("backup-status");
+  status.textContent = days === null ? "No backup saved yet." : days === 0 ? "Last backup: today." : `Last backup: ${days} day${days === 1 ? "" : "s"} ago.`;
+  status.classList.toggle("due", days === null || days >= 7);
+}
+
+async function saveBackup() {
+  const file = preparedBackup;
+  if (!file) return say("Backup is still being prepared, try again in a moment.");
+  try {
+    if (navigator.canShare?.({ files: [file] })) {
+      await navigator.share({ files: [file], title: file.name });
+    } else {
+      download(file);
+    }
+  } catch (error) {
+    if (error.name === "AbortError") return say("Backup not saved.");
+    if (error.name !== "NotAllowedError") return say(`Backup failed: ${error.message}`);
+    download(file);
+  }
+  localStorage.setItem("lastBackupDate", localDate());
+  showBackupStatus();
+  say(`Backup saved as ${file.name}.`);
+}
+
+async function restoreBackup(fileInput) {
+  const file = fileInput.files[0];
+  fileInput.value = "";
+  if (!file) return;
+  let backup;
+  try {
+    backup = parseBackup(await file.text());
+  } catch (error) {
+    return say(error.message);
+  }
+  const s = summary(backup);
+  const nice = (d) => new Date(`${d}T12:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  const range = s.from ? ` from ${nice(s.from)} to ${nice(s.to)}` : "";
+  const answer = await ask(
+    "Replace all data?",
+    `This backup has ${s.sessions} session${s.sessions === 1 ? "" : "s"} and ${s.sets} sets${range}. Everything on this phone now will be replaced by it.`,
+    [
+      { label: "Cancel", value: "no" },
+      { label: "Replace", value: "yes", style: "danger" },
+    ],
+  );
+  if (answer !== "yes") return say("Nothing was changed.");
+  try {
+    await restoreData(db, backup);
+  } catch (error) {
+    return say(`Restore failed, nothing was changed: ${error.message}`);
+  }
+  sessionStorage.setItem("restored", `Restored ${s.sessions} sessions and ${s.sets} sets.`);
+  location.reload();
 }
 
 async function goDays() {
@@ -338,6 +415,12 @@ document.querySelectorAll(".tab").forEach((tab) =>
 );
 
 $("start").addEventListener("click", goDays);
+$("backup-save").addEventListener("click", saveBackup);
+$("backup-restore").addEventListener("click", () => {
+  say("");
+  $("restore-file").click();
+});
+$("restore-file").addEventListener("change", () => restoreBackup($("restore-file")));
 $("add").addEventListener("click", addExercise);
 $("finish").addEventListener("click", finish);
 document.querySelectorAll("[data-go]").forEach((b) =>
@@ -357,4 +440,10 @@ if (!session) {
     { label: "Finish it", value: "finish", style: "primary" },
   ]);
   if (answer === "finish") await finish(false);
+}
+
+const restoredNote = sessionStorage.getItem("restored");
+if (restoredNote) {
+  sessionStorage.removeItem("restored");
+  say(restoredNote);
 }

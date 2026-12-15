@@ -576,3 +576,27 @@ dialog::backdrop {
   color: var(--muted);
   text-align: right;
 }
+
+.backup-box {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 18px;
+  border-top: 1px solid var(--surface);
+}
+
+.backup-status {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.backup-status.due {
+  color: #FDBA74;
+  font-weight: 600;
+}
+
+#view-home {
+  flex: 1;
+}
