@@ -5,6 +5,7 @@ import {
   activeSession, startSession, addToSession, pickSlot, finishSession, sessionItems, lastFinishedDate, daysBetween,
 } from "../src/session.js";
 import { exportData, parseBackup, restoreData, summary, backupFileName } from "../src/backup.js";
+import { previewImport, applyImport, previousImport, checkChoices } from "../src/notes-import.js";
 import { monthGrid, shiftMonth, trainingDays, dayDetail, monthStats } from "../src/calendar.js";
 
 const $ = (id) => document.getElementById(id);
@@ -277,6 +278,8 @@ async function goLog(chosen) {
   exercise = chosen;
   $("exercise-name").textContent = exercise.name;
   $("exercise-meta").textContent = [exercise.group, exercise.weightType === "dumbbell" ? "per dumbbell" : null].filter(Boolean).join(" · ");
+  $("exercise-notes").textContent = exercise.notes ?? "";
+  $("exercise-notes").hidden = !exercise.notes;
   $("weight-unit").textContent = exercise.weightType === "bodyweight" ? "ADDED KG" : "KG";
   await renderLog();
   show("log");
@@ -431,6 +434,89 @@ document.querySelectorAll(".tab").forEach((tab) =>
   }),
 );
 
+let importRows = [];
+
+function goImport() {
+  $("import-review").hidden = true;
+  show("import");
+}
+
+async function readNotes() {
+  const text = $("notes-text").value;
+  if (text.trim() === "") return say("Paste your notes first.");
+  const { rows, warnings } = await previewImport(db, text);
+  if (rows.length === 0) return say("No exercises found. Lines need to start with a dash, like - Bench: 100x5x2");
+  say("");
+  importRows = rows;
+  const existing = (await getAll(db, "exercises")).sort((a, b) => a.name.localeCompare(b.name));
+  const matched = rows.filter((r) => r.match !== null).length;
+  $("import-summary").textContent = `${rows.length} exercises found: ${matched} match exercises already in the app, ${rows.length - matched} will be new. Check where each one goes.`;
+  $("import-rows").replaceChildren(
+    ...rows.map((row, i) => {
+      const li = el("li", "import-row");
+      const sets = row.sets.map((s) => `${s.weight ?? 0} × ${s.reps}`).join(", ");
+      li.append(el("span", "item-name", row.name), el("span", "item-sub", [row.group ?? "No group", sets].join(" · ")));
+      if (row.notes.length) li.append(el("span", "item-sub", row.notes.join("; ")));
+      const select = el("select");
+      select.id = `import-target-${i}`;
+      select.setAttribute("aria-label", `Where ${row.name} goes`);
+      const option = (value, label) => {
+        const o = el("option", "", label);
+        o.value = value;
+        return o;
+      };
+      const group = el("optgroup");
+      group.label = "Existing exercises";
+      group.append(...existing.map((e) => option(String(e.id), e.name)));
+      select.append(option("new", "New exercise"), option("skip", "Skip this one"), group);
+      select.value = row.match === null ? "new" : String(row.match);
+      select.addEventListener("change", () => li.classList.toggle("skipped", select.value === "skip"));
+      li.append(select);
+      return li;
+    }),
+  );
+  $("import-warnings").hidden = warnings.length === 0;
+  $("import-warnings-title").textContent = `${warnings.length} line${warnings.length === 1 ? "" : "s"} not imported`;
+  $("import-warning-list").replaceChildren(...warnings.map((w) => el("li", "", `Line ${w.line}: "${w.text}" (${w.reason})`)));
+  $("import-review").hidden = false;
+  $("import-summary").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+async function runImport() {
+  const choices = importRows.map((row, i) => {
+    const value = $(`import-target-${i}`).value;
+    return { row, target: value === "new" || value === "skip" ? value : Number(value) };
+  });
+  let used;
+  try {
+    used = checkChoices(choices);
+  } catch (error) {
+    return say(error.message);
+  }
+  const earlier = await previousImport(db);
+  const answer = await ask(
+    earlier ? "Replace earlier import?" : "Import notes?",
+    `${used.length} exercise${used.length === 1 ? "" : "s"} will get a starting point.${earlier ? " The numbers from your earlier import will be replaced; logged sessions are not touched." : ""}`,
+    [
+      { label: "Cancel", value: "no" },
+      { label: "Import", value: "yes", style: "primary" },
+    ],
+  );
+  if (answer !== "yes") return;
+  try {
+    const result = await applyImport(db, choices);
+    $("notes-text").value = "";
+    importRows = [];
+    await goHome();
+    say(`Imported ${result.exercises} exercises (${result.created} new, ${result.sets} sets).`);
+  } catch (error) {
+    say(`Import failed, nothing was saved: ${error.message}`);
+  }
+}
+
+$("open-import").addEventListener("click", goImport);
+$("notes-read").addEventListener("click", readNotes);
+$("import-go").addEventListener("click", runImport);
 $("start").addEventListener("click", goDays);
 $("backup-save").addEventListener("click", saveBackup);
 $("backup-restore").addEventListener("click", () => {

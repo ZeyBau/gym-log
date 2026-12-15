@@ -45,7 +45,7 @@ export function parseBackup(text) {
 }
 
 export function summary(backup) {
-  const finished = backup.data.sessions.filter((s) => s.finishedAt);
+  const finished = backup.data.sessions.filter((s) => s.finishedAt && !s.baseline);
   const dates = finished.map((s) => s.date).sort();
   return {
     sessions: finished.length,

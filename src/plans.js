@@ -25,7 +25,8 @@ export const STARTER_PLANS = [
   { name: "Day 4", items: [ex("Military press"), ex("Chest flys"), ex("Weighted pull-ups"), slot("Biceps"), ex("Pronate")] },
 ];
 
-const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+export const nameKey = (name) => name.toLowerCase().replace(/[^a-z0-9]/g, "");
+const sameName = (a, b) => nameKey(a) === nameKey(b);
 
 export async function findOrCreateExercise(db, name, details = {}) {
   const clean = name.trim().replace(/\s+/g, " ");

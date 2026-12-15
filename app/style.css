@@ -600,3 +600,71 @@ dialog::backdrop {
 #view-home {
   flex: 1;
 }
+
+.field-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+textarea {
+  min-height: 180px;
+  padding: 14px;
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  font: 15px/1.4 ui-monospace, Menlo, Consolas, monospace;
+  resize: vertical;
+}
+
+.import-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--surface);
+}
+
+.import-row select {
+  min-height: 48px;
+  padding: 0 12px;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+}
+
+.import-row.skipped {
+  opacity: 0.5;
+}
+
+.import-warnings summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  color: #FDBA74;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.import-warnings li {
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.exercise-notes {
+  margin: 6px 0 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.import-review {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}

@@ -30,6 +30,7 @@
           <button class="secondary" id="backup-restore">Restore</button>
         </div>
         <input type="file" id="restore-file" accept="application/json,.json" hidden>
+        <button class="back" id="open-import">Import old notes →</button>
       </div>
     </section>
 
@@ -55,6 +56,7 @@
       <div class="exercise">
         <p class="label" id="exercise-meta"></p>
         <h1 id="exercise-name"></h1>
+        <p class="exercise-notes" id="exercise-notes" hidden></p>
       </div>
       <ul class="done-sets" id="done-sets" aria-label="Sets done today"></ul>
       <form class="entry" id="entry">
@@ -79,6 +81,24 @@
         </div>
       </form>
       <button class="log" id="log" type="submit" form="entry">Log set 1</button>
+    </section>
+
+    <section id="view-import" class="view" hidden>
+      <button class="back" data-go="home">← Back</button>
+      <h1>Import old notes</h1>
+      <p class="since">Copy everything from your notes app and paste it below. Each exercise's numbers become its "last time". Nothing is saved until you press Import.</p>
+      <label class="field-label" for="notes-text">Notes</label>
+      <textarea id="notes-text" rows="8" autocomplete="off" spellcheck="false"></textarea>
+      <button class="secondary" id="notes-read">Read notes</button>
+      <div class="import-review" id="import-review" hidden>
+        <p class="since" id="import-summary"></p>
+        <ul class="list" id="import-rows"></ul>
+        <details class="import-warnings" id="import-warnings">
+          <summary id="import-warnings-title"></summary>
+          <ul id="import-warning-list"></ul>
+        </details>
+        <button class="primary" id="import-go">Import</button>
+      </div>
     </section>
 
     <section id="view-calendar" class="view" hidden>

@@ -65,7 +65,7 @@ export async function sessionItems(db, session) {
 }
 
 export async function lastFinishedDate(db) {
-  const dates = (await getAll(db, "sessions")).filter((s) => s.finishedAt).map((s) => s.date).sort();
+  const dates = (await getAll(db, "sessions")).filter((s) => s.finishedAt && !s.baseline).map((s) => s.date).sort();
   return dates.at(-1) ?? null;
 }
 

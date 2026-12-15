@@ -1,4 +1,4 @@
-const VERSION = "23f2ca9d9c";
+const VERSION = "ee228123e9";
 const CACHE = `gym-log-${VERSION}`;
 const FILES = [
   "./",
@@ -15,6 +15,8 @@ const FILES = [
   "../src/session.js",
   "../src/calendar.js",
   "../src/backup.js",
+  "../src/import-notes.js",
+  "../src/notes-import.js",
 ];
 
 self.addEventListener("install", (event) => {

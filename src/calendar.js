@@ -24,13 +24,13 @@ export function shiftMonth(year, month, by) {
 }
 
 export async function trainingDays(db) {
-  const sessions = (await getAll(db, "sessions")).filter((s) => s.finishedAt);
+  const sessions = (await getAll(db, "sessions")).filter((s) => s.finishedAt && !s.baseline);
   const dates = [...new Set(sessions.map((s) => s.date))].sort();
   return new Map(dates.map((date, i) => [date, { gap: i === 0 ? null : daysBetween(dates[i - 1], date) }]));
 }
 
 export async function dayDetail(db, date) {
-  const sessions = (await getAll(db, "sessions")).filter((s) => s.finishedAt && s.date === date).sort((a, b) => a.id - b.id);
+  const sessions = (await getAll(db, "sessions")).filter((s) => s.finishedAt && !s.baseline && s.date === date).sort((a, b) => a.id - b.id);
   if (sessions.length === 0) return [];
   const exercises = await getAll(db, "exercises");
   const sets = await getAll(db, "sets");
