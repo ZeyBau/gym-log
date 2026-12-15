@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0F1115">
+  <title>Gym log</title>
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Gym log">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <main class="screen">
+    <section id="view-home" class="view" hidden>
+      <header class="top"><span id="today">Today</span></header>
+      <div class="hero">
+        <h1>Ready to train?</h1>
+        <p class="since" id="since"></p>
+      </div>
+      <button class="primary" id="start">Start session</button>
+    </section>
+
+    <section id="view-days" class="view" hidden>
+      <button class="back" data-go="home">← Back</button>
+      <h1>Pick a day</h1>
+      <div class="list" id="day-list"></div>
+    </section>
+
+    <section id="view-session" class="view" hidden>
+      <header class="top">
+        <span id="session-name"></span>
+        <span class="pill" id="session-started"></span>
+      </header>
+      <h1>Today's exercises</h1>
+      <ul class="list" id="session-items"></ul>
+      <button class="secondary" id="add">+ Add exercise</button>
+      <button class="finish" id="finish">Finish session</button>
+    </section>
+
+    <section id="view-log" class="view" hidden>
+      <button class="back" data-go="session">← Exercise list</button>
+      <div class="exercise">
+        <p class="label" id="exercise-meta"></p>
+        <h1 id="exercise-name"></h1>
+      </div>
+      <ul class="done-sets" id="done-sets" aria-label="Sets done today"></ul>
+      <form class="entry" id="entry">
+        <p class="entry-title" id="entry-title">Set 1</p>
+        <div class="dials">
+          <div class="dial">
+            <input class="big-number" id="weight" inputmode="decimal" autocomplete="off" aria-label="Weight in kg">
+            <span class="unit" id="weight-unit">KG</span>
+            <div class="steps">
+              <button type="button" class="step" data-field="weight" data-delta="-1" aria-label="Less weight">−</button>
+              <button type="button" class="step" data-field="weight" data-delta="1" aria-label="More weight">+</button>
+            </div>
+          </div>
+          <div class="dial">
+            <input class="big-number" id="reps" inputmode="numeric" autocomplete="off" aria-label="Reps">
+            <span class="unit">REPS</span>
+            <div class="steps">
+              <button type="button" class="step" data-field="reps" data-delta="-1" aria-label="Fewer reps">−</button>
+              <button type="button" class="step" data-field="reps" data-delta="1" aria-label="More reps">+</button>
+            </div>
+          </div>
+        </div>
+      </form>
+      <button class="log" id="log" type="submit" form="entry">Log set 1</button>
+    </section>
+
+    <section id="view-calendar" class="view" hidden>
+      <div class="month-bar">
+        <button class="month-nav" id="prev-month" aria-label="Previous month">‹</button>
+        <h1 id="month-title"></h1>
+        <button class="month-nav" id="next-month" aria-label="Next month">›</button>
+      </div>
+      <p class="since" id="cal-stats"></p>
+      <div class="cal" id="cal"></div>
+      <div class="day-detail" id="day-detail" aria-live="polite"></div>
+    </section>
+
+    <p class="message" id="message" role="status"></p>
+  </main>
+
+  <nav class="tabs">
+    <button class="tab" data-tab="log">Log</button>
+    <button class="tab" data-tab="progress" aria-disabled="true">Progress</button>
+    <button class="tab" data-tab="calendar">Calendar</button>
+  </nav>
+
+  <dialog id="ask">
+    <form method="dialog" class="sheet">
+      <h2 id="ask-title"></h2>
+      <p id="ask-text"></p>
+      <div class="sheet-buttons" id="ask-buttons"></div>
+    </form>
+  </dialog>
+
+  <dialog id="picker">
+    <div class="sheet">
+      <h2 id="picker-title"></h2>
+      <div class="list picker-list" id="picker-list"></div>
+      <form id="new-exercise" class="new-exercise">
+        <label for="new-name">New exercise</label>
+        <input id="new-name" autocomplete="off" placeholder="e.g. Rope pushdown">
+        <label for="new-group" id="new-group-label">Muscle group</label>
+        <select id="new-group">
+          <option>Chest</option>
+          <option>Shoulders</option>
+          <option>Back</option>
+          <option>Triceps</option>
+          <option>Biceps</option>
+          <option>Forearms</option>
+          <option>Legs</option>
+          <option>Other</option>
+        </select>
+        <button class="secondary" type="submit">Add</button>
+      </form>
+      <button class="back" id="picker-cancel" type="button">Cancel</button>
+    </div>
+  </dialog>
+</body>
+</html>

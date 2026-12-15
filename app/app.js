@@ -1,0 +1,360 @@
+import { openDb, getAll, remove } from "../src/db.js";
+import { localDate, setsFor, lastTime, suggestion, step, parseNumber, isBetter, formatSet, logSet } from "../src/workout.js";
+import { seedPlans, planView, findOrCreateExercise } from "../src/plans.js";
+import {
+  activeSession, startSession, addToSession, pickSlot, finishSession, sessionItems, lastFinishedDate, daysBetween,
+} from "../src/session.js";
+import { monthGrid, shiftMonth, trainingDays, dayDetail, monthStats } from "../src/calendar.js";
+
+const $ = (id) => document.getElementById(id);
+const fields = { weight: $("weight"), reps: $("reps") };
+const dayFormat = { weekday: "short", day: "numeric", month: "short" };
+
+const db = await openDb();
+navigator.storage?.persist?.();
+if ("serviceWorker" in navigator && location.hostname !== "127.0.0.1") navigator.serviceWorker.register("sw.js");
+await seedPlans(db);
+
+let session = null;
+let exercise = null;
+let calMonth = { year: new Date().getFullYear(), month: new Date().getMonth() };
+let calSelected = null;
+
+function show(view) {
+  document.querySelectorAll(".view").forEach((v) => (v.hidden = v.id !== `view-${view}`));
+  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === (view === "calendar" ? "calendar" : "log")));
+  say("");
+  window.scrollTo(0, 0);
+}
+
+function say(text) {
+  $("message").textContent = text;
+}
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function ask(title, text, choices) {
+  $("ask-title").textContent = title;
+  $("ask-text").textContent = text;
+  $("ask-buttons").replaceChildren(
+    ...choices.map((c) => {
+      const b = el("button", c.style ?? "secondary", c.label);
+      b.value = c.value;
+      return b;
+    }),
+  );
+  $("ask").showModal();
+  return new Promise((resolve) => $("ask").addEventListener("close", () => resolve($("ask").returnValue), { once: true }));
+}
+
+async function goHome() {
+  $("today").textContent = new Date().toLocaleDateString("en-GB", dayFormat);
+  const last = await lastFinishedDate(db);
+  const days = last ? daysBetween(last, localDate()) : null;
+  $("since").textContent =
+    days === null ? "No sessions yet." : days === 0 ? "You trained today." : days === 1 ? "Last session: yesterday." : `Last session: ${days} days ago.`;
+  show("home");
+}
+
+async function goDays() {
+  const plans = await getAll(db, "templates");
+  const buttons = await Promise.all(
+    plans.map(async (plan) => {
+      const items = await planView(db, plan);
+      const b = el("button", "item");
+      b.append(el("span", "item-name", plan.name), el("span", "item-sub", items.map((i) => i.slot ?? i.exercise.name).join(", ")));
+      b.addEventListener("click", () => begin(plan));
+      return b;
+    }),
+  );
+  const free = el("button", "item");
+  free.append(el("span", "item-name", "Free session"), el("span", "item-sub", "Start empty and add exercises as you go"));
+  free.addEventListener("click", () => begin(null));
+  $("day-list").replaceChildren(...buttons, free);
+  show("days");
+}
+
+async function begin(plan) {
+  session = await startSession(db, plan);
+  await goSession();
+}
+
+async function goSession() {
+  $("session-name").textContent = session.name;
+  const started = new Date(session.startedAt);
+  $("session-started").textContent = `Started ${started.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
+  const items = await sessionItems(db, session);
+  $("session-items").replaceChildren(
+    ...items.map((item) => {
+      const b = el("button", "item");
+      const name = item.exercise ? item.exercise.name : `${item.slot}: pick one`;
+      const sub = item.exercise ? (item.last.length ? `Last: ${item.last.map(formatSet).join(", ")}` : "No previous numbers") : "Choose today's variation";
+      const text = el("span", "item-text");
+      text.append(el("span", "item-name", item.slot && item.exercise ? `${name} (${item.slot})` : name), el("span", "item-sub", sub));
+      b.append(text);
+      if (item.done > 0) b.append(el("span", "item-done", `✓ ${item.done}`));
+      if (!item.exercise) b.classList.add("slot");
+      b.addEventListener("click", () => (item.exercise ? goLog(item.exercise) : chooseForSlot(item)));
+      const li = el("li");
+      li.append(b);
+      return li;
+    }),
+  );
+  if (items.length === 0) $("session-items").append(el("li", "empty", "Nothing here yet. Add an exercise to start."));
+  show("session");
+}
+
+async function chooseForSlot(item) {
+  const picked = await pickExercise(`Pick ${item.slot.toLowerCase()}`, item.slot);
+  if (!picked) return;
+  await pickSlot(db, session, item.index, picked.id);
+  await goSession();
+}
+
+async function addExercise() {
+  const picked = await pickExercise("Add exercise", null);
+  if (!picked) return;
+  await addToSession(db, session, picked.id);
+  await goSession();
+}
+
+async function pickExercise(title, group) {
+  const all = (await getAll(db, "exercises")).sort((a, b) => a.name.localeCompare(b.name));
+  const options = group ? all.filter((e) => e.group === group) : all;
+  const dialog = $("picker");
+  $("picker-title").textContent = title;
+  $("new-name").value = "";
+  $("new-group").value = group ?? "Chest";
+  $("new-group").hidden = $("new-group-label").hidden = Boolean(group);
+  return new Promise((resolve) => {
+    const done = (result) => {
+      dialog.close();
+      resolve(result);
+    };
+    const list = options.map((e) => {
+      const b = el("button", "item");
+      b.append(el("span", "item-name", e.name), el("span", "item-sub", e.group ?? ""));
+      b.addEventListener("click", () => done(e));
+      return b;
+    });
+    if (list.length === 0) list.push(el("p", "empty", group ? `No ${group.toLowerCase()} exercises yet. Add one below.` : "No exercises yet."));
+    $("picker-list").replaceChildren(...list);
+    $("new-exercise").onsubmit = async (event) => {
+      event.preventDefault();
+      try {
+        done(await findOrCreateExercise(db, $("new-name").value, { group: group ?? $("new-group").value }));
+      } catch (error) {
+        $("new-name").focus();
+        $("new-name").placeholder = error.message;
+      }
+    };
+    $("picker-cancel").onclick = () => done(null);
+    dialog.oncancel = () => resolve(null);
+    dialog.showModal();
+  });
+}
+
+async function finish(confirmFirst = true) {
+  const items = await sessionItems(db, session);
+  const sets = items.reduce((n, i) => n + i.done, 0);
+  const exercises = items.filter((i) => i.done > 0).length;
+  if (confirmFirst) {
+    const summary = sets === 0
+      ? "No sets logged, so this session will be discarded."
+      : `${exercises} exercise${exercises === 1 ? "" : "s"}, ${sets} set${sets === 1 ? "" : "s"} logged.`;
+    const answer = await ask("Finish session?", summary, [
+      { label: "Keep training", value: "no" },
+      sets === 0 ? { label: "Discard", value: "yes", style: "danger" } : { label: "Finish", value: "yes", style: "primary" },
+    ]);
+    if (answer !== "yes") return;
+  }
+  await finishSession(db, session);
+  session = null;
+  await goHome();
+  if (sets > 0) say("Session saved. Nice work.");
+}
+
+async function goLog(chosen) {
+  exercise = chosen;
+  $("exercise-name").textContent = exercise.name;
+  $("exercise-meta").textContent = [exercise.group, exercise.weightType === "dumbbell" ? "per dumbbell" : null].filter(Boolean).join(" · ");
+  $("weight-unit").textContent = exercise.weightType === "bodyweight" ? "ADDED KG" : "KG";
+  await renderLog();
+  show("log");
+}
+
+async function renderLog() {
+  const today = await setsFor(db, session.id, exercise.id);
+  const last = await lastTime(db, exercise.id, session.id);
+  const list = $("done-sets");
+  list.replaceChildren();
+  today.forEach((set, i) => {
+    const b = el("button", "tag", `${i + 1} · ${formatSet(set)}${isBetter(set, last[i]) ? " ↑" : ""}`);
+    b.type = "button";
+    b.setAttribute("aria-label", `Set ${i + 1}, ${set.weight} kg, ${set.reps} reps. Tap to delete.`);
+    b.addEventListener("click", () => deleteSet(set, i + 1));
+    const li = el("li");
+    li.append(b);
+    list.append(li);
+  });
+  if (last.length > 0) list.append(el("li", "tag last", `Last: ${last.map(formatSet).join(", ")}`));
+  const next = suggestion(today, last);
+  setField(fields.weight, next.weight);
+  setField(fields.reps, next.reps);
+  $("entry-title").textContent = `Set ${today.length + 1}`;
+  $("log").textContent = `Log set ${today.length + 1}`;
+}
+
+async function deleteSet(set, number) {
+  const answer = await ask(`Delete set ${number}?`, formatSet(set), [
+    { label: "Keep", value: "no" },
+    { label: "Delete", value: "yes", style: "danger" },
+  ]);
+  if (answer !== "yes") return;
+  await remove(db, "sets", set.id);
+  await renderLog();
+  say(`Set ${number} deleted.`);
+}
+
+function setField(input, value) {
+  input.value = value;
+  input.classList.toggle("long", input.value.length >= 5);
+}
+
+document.querySelectorAll(".step").forEach((button) => {
+  button.addEventListener("click", () => {
+    const input = fields[button.dataset.field];
+    setField(input, step(parseNumber(input.value) ?? 0, Number(button.dataset.delta)));
+  });
+});
+
+Object.values(fields).forEach((input) => {
+  input.addEventListener("focus", () => input.select());
+  input.addEventListener("input", () => setField(input, input.value));
+});
+
+$("entry").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  try {
+    await logSet(db, session.id, exercise.id, parseNumber(fields.weight.value), parseNumber(fields.reps.value));
+    await renderLog();
+  } catch (error) {
+    say(error.message);
+  }
+});
+
+async function goCalendar() {
+  const { year, month } = calMonth;
+  const days = await trainingDays(db);
+  const today = localDate();
+  $("month-title").textContent = new Date(year, month, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+  const last = [...days.keys()].at(-1);
+  const since = last ? daysBetween(last, today) : null;
+  const stats = monthStats(days, year, month);
+  $("cal-stats").textContent = [
+    since === null ? "No sessions yet" : since === 0 ? "Trained today" : `${since} day${since === 1 ? "" : "s"} since last session`,
+    `${stats.sessions} session${stats.sessions === 1 ? "" : "s"} this month`,
+    stats.averageGap !== null ? `avg ${stats.averageGap} days apart` : null,
+  ].filter(Boolean).join(" · ");
+
+  const heads = ["M", "T", "W", "T", "F", "S", "S"].map((d) => el("span", "cal-head", d));
+  const cells = monthGrid(year, month).flat().map((cell) => {
+    const trained = days.get(cell.date);
+    const b = el("button", "cal-day");
+    b.append(el("span", "", String(cell.day)));
+    if (!cell.inMonth) b.classList.add("out");
+    if (trained) {
+      b.classList.add("trained");
+      if (trained.gap !== null) b.append(el("span", "cal-gap", `+${trained.gap}`));
+    }
+    if (cell.date === today) b.classList.add("today");
+    if (cell.date === calSelected) b.classList.add("selected");
+    const label = new Date(`${cell.date}T12:00`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+    b.setAttribute("aria-label", trained ? `${label}, trained${trained.gap !== null ? `, ${trained.gap} days after the previous session` : ""}` : label);
+    b.addEventListener("click", () => selectDay(cell.date));
+    return b;
+  });
+  $("cal").replaceChildren(...heads, ...cells);
+  await renderDayDetail(days);
+  show("calendar");
+}
+
+async function selectDay(date) {
+  calSelected = date;
+  const [y, m] = date.split("-").map(Number);
+  if (y !== calMonth.year || m - 1 !== calMonth.month) calMonth = { year: y, month: m - 1 };
+  await goCalendar();
+  $("day-detail").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+async function renderDayDetail(days) {
+  const box = $("day-detail");
+  if (!calSelected) {
+    box.replaceChildren(el("p", "empty", "Tap a day to see what you did."));
+    return;
+  }
+  const title = el("h2", "", new Date(`${calSelected}T12:00`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }));
+  const sessions = await dayDetail(db, calSelected);
+  if (sessions.length === 0) {
+    box.replaceChildren(title, el("p", "empty", calSelected > localDate() ? "Not here yet." : "Rest day."));
+    return;
+  }
+  const gap = days.get(calSelected)?.gap;
+  const time = (t) => new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  const cards = sessions.map((s, i) => {
+    const card = el("div", "detail-session");
+    const meta = [s.name, `${time(s.startedAt)}–${time(s.finishedAt)}`];
+    if (i === 0 && gap != null) meta.push(`${gap} day${gap === 1 ? "" : "s"} after the previous session`);
+    card.append(el("p", "detail-meta", meta.join(" · ")));
+    s.exercises.forEach((e) => {
+      const row = el("div", "detail-row");
+      row.append(el("span", "item-name", e.name), el("span", "", e.sets.map(formatSet).join(", ")));
+      card.append(row);
+    });
+    return card;
+  });
+  box.replaceChildren(title, ...cards);
+}
+
+$("prev-month").addEventListener("click", () => {
+  calMonth = shiftMonth(calMonth.year, calMonth.month, -1);
+  goCalendar();
+});
+$("next-month").addEventListener("click", () => {
+  calMonth = shiftMonth(calMonth.year, calMonth.month, 1);
+  goCalendar();
+});
+document.querySelectorAll(".tab").forEach((tab) =>
+  tab.addEventListener("click", () => {
+    if (tab.dataset.tab === "calendar") goCalendar();
+    else if (tab.dataset.tab === "log") session ? goSession() : goHome();
+    else say("Progress is coming next.");
+  }),
+);
+
+$("start").addEventListener("click", goDays);
+$("add").addEventListener("click", addExercise);
+$("finish").addEventListener("click", finish);
+document.querySelectorAll("[data-go]").forEach((b) =>
+  b.addEventListener("click", () => (b.dataset.go === "home" ? goHome() : goSession())),
+);
+
+session = await activeSession(db);
+if (!session) {
+  await goHome();
+} else if (session.date === localDate()) {
+  await goSession();
+} else {
+  await goSession();
+  const started = new Date(session.startedAt).toLocaleDateString("en-GB", dayFormat);
+  const answer = await ask("Session still running", `${session.name} from ${started} was never finished.`, [
+    { label: "Resume", value: "resume" },
+    { label: "Finish it", value: "finish", style: "primary" },
+  ]);
+  if (answer === "finish") await finish(false);
+}
